@@ -1,0 +1,7 @@
+pyspark==3.5.1
+pandas>=2.0
+pyarrow>=14
+requests>=2.31
+scikit-learn>=1.4
+xgboost>=2.0
+pytest>=8.0

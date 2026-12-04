@@ -1,0 +1,14 @@
+# docker-compose.yml — Pipeline ONS, Carga de Energia Verificada
+# Sobe o pipeline com Java + Spark disponíveis (motor pandas por padrão;
+# troque o comando para --engine spark para usar o PySpark).
+services:
+  pipeline:
+    build: .
+    volumes:
+      - ./data_lake:/app/data_lake
+      - ./state:/app/state
+    environment:
+      - TZ=America/Sao_Paulo
+    # Teste rápido com a amostra (sem API). Para a carga completa:
+    #   docker compose run pipeline python3 -m src.run_pipeline --engine spark --start 2025-01-01 --end 2026-11-30
+    command: ["python3", "-m", "src.run_pipeline", "--engine", "pandas", "--sample"]
