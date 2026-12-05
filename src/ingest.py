@@ -25,6 +25,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
+from dateutil.relativedelta import relativedelta
 
 from src.config import (
     API_BASE_URL,
@@ -44,20 +45,13 @@ def _parse_date(s: str) -> date:
 
 
 def _add_months(d: date, months: int) -> date:
-    """Soma `months` meses a `d`, ajustando fim de mês (versão da main).
+    """Soma `months` meses a `d`, ajustando fim de mês.
 
-    NOTA: existe uma branch separada, refactor/use-relativedelta, que
-    troca esta implementação manual por dateutil.relativedelta. Esta
-    branch (feature/s3-backfill) foi baseada na main e NÃO incorpora
-    aquela refatoração — quando ela for mergeada, este trecho muda
-    junto; não resolver o conflito mergeando a outra branch aqui.
+    Usa dateutil.relativedelta (já vem como dependência do pandas,
+    sem dependência nova no requirements.txt): ex. 31/01 + 1 mês =
+    28/02 (ou 29/02 em ano bissexto).
     """
-    month = d.month - 1 + months
-    year = d.year + month // 12
-    month = month % 12 + 1
-    day = min(d.day, [31, 29 if year % 4 == 0 and (year % 100 != 0 or year % 400 == 0) else 28,
-                      31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1])
-    return date(year, month, day)
+    return d + relativedelta(months=months)
 
 
 def split_windows(start: date, end: date, max_months: int = API_MAX_MONTHS_PER_CALL):
