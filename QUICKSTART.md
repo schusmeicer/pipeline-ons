@@ -20,7 +20,7 @@ python3 -m venv .venv
 
 ```bash
 .venv/bin/python -m pytest tests/ -v
-# esperado: 6 passed
+# esperado: 15 passed (6 originais + 9 do backfill S3 / último dia completo)
 ```
 
 ## 4. Rodar o pipeline na amostra (SECO, 01–07/11/2026)
@@ -28,7 +28,7 @@ python3 -m venv .venv
 ```bash
 .venv/bin/python -m src.run_pipeline --engine pandas --sample
 # esperado: Bronze 336 registros → Silver 336 linhas → Gold 7 linhas,
-# 8/8 checks de qualidade OK. Saídas em data_lake/
+# 9/9 checks de qualidade OK (incl. último dia completo). Saídas em data_lake/
 ```
 
 ## 5. Rodar a carga completa (dados reais, 2025–2026, 4 subsistemas)
@@ -38,6 +38,17 @@ python3 -m venv .venv
 # esperado: ~134 mil registros Bronze, Gold com 2.796 linhas,
 # avaliação do forecast e previsão dos próximos 7 dias em
 # data_lake/gold/previsao_7d.parquet
+```
+
+## Backfill histórico S3 (uma vez) + incremental via API
+
+```bash
+# 1) UMA VEZ — Curva de Carga 2000–2026 via bucket S3 da ONS (~12,5 MB):
+.venv/bin/python -m src.run_pipeline --source s3-backfill --backfill-once
+#    só alguns anos: --years 2025 2026 | refazer: --force-backfill
+# 2) DEPOIS — incremental via API, como antes (passo 5 acima).
+# A Carga Verificada NÃO tem histórico em arquivo no S3 (só o dicionário);
+# o backfill usa a Curva de Carga horária, em linhagem separada (ver README).
 ```
 
 ## Com Docker (opcional)

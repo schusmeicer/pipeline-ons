@@ -44,6 +44,14 @@ def _parse_date(s: str) -> date:
 
 
 def _add_months(d: date, months: int) -> date:
+    """Soma `months` meses a `d`, ajustando fim de mês (versão da main).
+
+    NOTA: existe uma branch separada, refactor/use-relativedelta, que
+    troca esta implementação manual por dateutil.relativedelta. Esta
+    branch (feature/s3-backfill) foi baseada na main e NÃO incorpora
+    aquela refatoração — quando ela for mergeada, este trecho muda
+    junto; não resolver o conflito mergeando a outra branch aqui.
+    """
     month = d.month - 1 + months
     year = d.year + month // 12
     month = month % 12 + 1

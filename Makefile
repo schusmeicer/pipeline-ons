@@ -17,6 +17,12 @@ sample:  ## teste rápido com a amostra (sem API, sem Java)
 run:  ## carga completa 2025-01-01 a 2026-11-30 (motor pandas)
 	$(PY) -m src.run_pipeline --engine pandas --start 2025-01-01 --end 2026-11-30
 
+backfill:  ## histórico S3 UMA VEZ (Curva de Carga 2000–2026), depois só API
+	$(PY) -m src.run_pipeline --source s3-backfill --backfill-once
+
+backfill-sample:  ## backfill S3 só com 2025 (teste rápido, ~0,4 MB)
+	$(PY) -m src.run_pipeline --source s3-backfill --backfill-once --years 2025
+
 run-spark:  ## requer Java + pyspark (ver README)
 	$(PY) -m src.run_pipeline --engine spark --start 2025-01-01 --end 2026-11-30
 

@@ -12,6 +12,10 @@ Uso:
     python -m src.run_pipeline --engine pandas --sample     # teste rápido
     python -m src.run_pipeline --engine spark --start 2025-01-01 --end 2026-11-30
     python -m src.run_pipeline --engine pandas --skip-ingest  # reusa a Bronze
+    # Backfill histórico S3 (UMA VEZ) — Curva de Carga 2000–2026:
+    python -m src.run_pipeline --source s3-backfill --backfill-once
+    python -m src.run_pipeline --source s3-backfill --backfill-once --years 2025 2026
+    # Depois do backfill, o incremental continua sendo via API (padrão).
 """
 from __future__ import annotations
 
@@ -24,6 +28,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
 
 from src import forecast as fc  # noqa: E402
+from src.backfill_s3 import build_curva_tables, backfill_curva  # noqa: E402
 from src.config import AREAS, DATASET_ID  # noqa: E402
 from src.ingest import ingest_area, load_watermark, save_watermark  # noqa: E402
 from src.quality import run_quality_checks  # noqa: E402
@@ -81,6 +86,9 @@ def run_pandas(start: str, end: str, areas: list[str], skip_ingest: bool,
     report_path.write_text(json.dumps(quality, indent=2, ensure_ascii=False), encoding="utf-8")
     for name, c in quality["checks"].items():
         print(f"[quality] {'OK ' if c['passed'] else 'FALHOU'} {name}: {c['detail']}")
+    for area, v in sorted(quality["last_complete_day"].items()):
+        print(f"[quality] último dia completo {area}: {v['last_complete_day']} "
+              f"({v['complete_days']} dias completos)")
     if not quality["all_passed"]:
         print("[quality] atenção: há checks reprovados — ver _quality_report.json")
 
@@ -102,9 +110,30 @@ def run_pandas(start: str, end: str, areas: list[str], skip_ingest: bool,
             "quality": quality, "forecast_metrics": metrics}
 
 
+def run_s3_backfill(years: list[int] | None, force: bool) -> dict:
+    """Backfill histórico S3 (uma vez) + tabelas da Curva de Carga."""
+    result = backfill_curva(years, force=force)
+    if result["skipped"]:
+        print("[run] backfill S3 já feito — nada baixado. "
+              "Use --force-backfill para refazer.")
+        return {"backfill_skipped": True, "marker": result["marker"]}
+    tables = build_curva_tables()
+    return {"backfill_skipped": False, "marker": result["marker"], **tables}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Pipeline ONS — Carga Verificada")
     parser.add_argument("--engine", choices=["pandas", "spark"], default="pandas")
+    parser.add_argument("--source", choices=["api", "s3-backfill"], default="api",
+                        help="api: incremental via API ONS (padrão); "
+                             "s3-backfill: histórico via bucket S3 (uma vez)")
+    parser.add_argument("--backfill-once", action="store_true",
+                        help="com --source s3-backfill: baixar o histórico "
+                             "uma vez e gravar state/backfill_s3.json")
+    parser.add_argument("--years", nargs="+", type=int, default=None,
+                        help="anos do backfill S3 (padrão: 2000–2026)")
+    parser.add_argument("--force-backfill", action="store_true",
+                        help="refazer o backfill mesmo já tendo marcador")
     parser.add_argument("--start", default="2025-01-01")
     parser.add_argument("--end", default="2026-11-30")
     parser.add_argument("--areas", nargs="+", default=list(AREAS))
@@ -112,6 +141,13 @@ def main() -> None:
     parser.add_argument("--sample", action="store_true",
                         help="teste rápido com a amostra local (sem API)")
     args = parser.parse_args()
+    if args.source == "s3-backfill":
+        if not args.backfill_once:
+            raise SystemExit("[run] --source s3-backfill exige --backfill-once "
+                             "(o backfill é uma operação única, não incremental).")
+        result = run_s3_backfill(args.years, args.force_backfill)
+        print(f"[run] backfill concluído: {result}")
+        return
     if args.engine == "spark":
         raise SystemExit(
             "[run] motor spark indisponível nesta VM (sem Java/PySpark). "
